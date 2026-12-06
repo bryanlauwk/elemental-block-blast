@@ -1,40 +1,21 @@
-## Goal
-Open up the gameplay screen so the score, fever meter, grid, piece tray, and (on tablets) legend no longer sit flush against each other. Same treatment for the sidebar panels on desktop.
+# Trim unused code (no behavior change)
 
-## Changes — all in `src/pages/Index.tsx`
+Goal: remove everything the game never uses, keeping the look, gameplay, leaderboard, admin and sound exactly the same. "Half" is the target; only truly dead code is removed — nothing that runs today.
 
-Currently the gameplay column is:
-```tsx
-<div className="flex flex-col items-center w-full max-w-[400px] h-full">
-  {/* Scoreboard */}
-  {/* FeverMeter */}
-  {/* Grid wrapper */}
-  {/* PieceTray */}
-  {/* ElementLegend (tablet) */}
-</div>
-```
-…with no `gap`, so children touch.
+## What gets deleted
+1. **Unused game pieces** (left over from removed features): BombMeter, DifficultyPanel, KeyboardHints, PhasePill, analytics helper, keyboard-controls hook (~800 lines).
+2. **~34 unused stock UI kits** never imported by the app: accordion, alert, alert-dialog, aspect-ratio, avatar, badge, breadcrumb, calendar, card, carousel, chart, checkbox, collapsible, command, context-menu, drawer, dropdown-menu, form, hover-card, input-otp, menubar, navigation-menu, pagination, popover, progress, radio-group, resizable, scroll-area, select, sidebar, table, tabs, textarea, toggle-group (~4,000 lines).
+3. **Their now-orphaned packages** in package.json (e.g. recharts, embla-carousel, cmdk, vaul, react-day-picker, input-otp, react-resizable-panels, and the matching Radix packages) — smaller install and bundle.
+4. A second sweep after deletion for anything newly orphaned (helpers, CSS keyframes used only by deleted parts, unused exports in engine/sounds).
 
-**1. Vertical rhythm in the gameplay column**
-- Add `gap-3 sm:gap-5` to the game column wrapper (`div` around Scoreboard/FeverMeter/Grid/PieceTray).
-- Remove the ad-hoc `mt-2` on the tablet-only ElementLegend so the parent `gap` alone controls spacing.
+## Then compact what remains (same behavior)
+- `Index.tsx` (972 lines): pull repeated sidebar/panel markup into small loops; drop leftover props/state from removed hint/difficulty features.
+- `sounds.ts` (900 lines): collapse the repeated per-mood definitions into one table.
+- `ReactionParticles.tsx`: merge duplicated effect-stage blocks.
 
-**2. Breathing room around the Daily-Challenge / score-header block**
-- The `hasStarted` fragment renders a header `<motion.div className="text-center">` that only contains an optional Daily-Challenge badge. When it's empty it leaves an invisible gap; when it's shown the badge hugs the scoreboard. Wrap the badge in a `min-h-0` container and let the column `gap` handle spacing (drop inline `mt-1`).
+## Safety checks
+- Clean build/typecheck after each step.
+- Run existing tests (engine, SoundSettings, ReactionParticles).
+- Playwright pass: home page, start a game, place pieces, open each modal.
 
-**3. Sidebar spacing (desktop)**
-- Right sidebar already has `lg:gap-4`; bump to `lg:gap-5` so the Reaction Feed and Element Legend panels feel less stacked.
-- Keep panel inner padding (`p-4`) as-is — the fix is between panels, not inside them.
-
-**4. Outer game area padding**
-- The `<main>` uses `py-2 sm:py-6`. Bump the bottom padding so the piece tray isn't jammed against the viewport edge on short screens: change to `py-3 sm:py-6 pb-6 sm:pb-8`.
-- Bump the column container's horizontal gap from `gap-4 sm:gap-6` to `gap-5 sm:gap-8` on desktop so the game board and sidebar aren't visually glued.
-
-## Out of scope
-- No changes to landing/start screen spacing (already uses `gap-5 sm:gap-7`).
-- No changes to modal internals, grid cell size, or piece tray internals.
-- No new components, no design tokens introduced.
-
-## Technical section
-- Single file touched: `src/pages/Index.tsx`.
-- Pure Tailwind spacing edits (`gap-*`, `py-*`, remove stray `mt-*`). No logic changes, no prop changes, no CSS file edits.
+Expected result: roughly 16k → ~9k lines, app looks and plays identically.
