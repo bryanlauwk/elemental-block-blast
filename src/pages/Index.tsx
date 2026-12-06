@@ -30,8 +30,7 @@ import GameTitle from '@/components/game/GameTitle';
 import HeroBlockDisplay from '@/components/game/HeroBlockDisplay';
 import LottieBurst from '@/components/game/LottieBurst';
 import { FeverMeter } from '@/components/game/FeverMeter';
-import { Button } from '@/components/ui/button';
-import { Trophy, Play, RotateCcw, HelpCircle, Zap, Calendar, Volume2, Home, Award, Flame, Droplets, TreeDeciduous, Mountain, Wind } from 'lucide-react';
+import { Trophy, HelpCircle, Zap, Calendar, Volume2, Home, Award, Flame, Droplets, TreeDeciduous, Mountain, Wind } from 'lucide-react';
 import { PixarChip, PixarButton, PixarStatChip, PixarBadge, PixarOverlay } from '@/components/game/pixar';
 import { Position, DraggablePiece, GRID_WIDTH, GRID_HEIGHT } from '@/game/types';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -41,6 +40,20 @@ import AdaptiveStage from '@/components/game/AdaptiveStage';
 import PhaseUpOverlay from '@/components/game/PhaseUpOverlay';
 import LofiAlleyBackdrop from '@/components/game/LofiAlleyBackdrop';
 import HeroPhaseTint from '@/components/game/HeroPhaseTint';
+const fadeUp = (delay: number) => ({
+  initial: { opacity: 0, y: 5 },
+  animate: { opacity: 1, y: 0 },
+  transition: { delay },
+});
+
+const resultHeadline = (score: number, newHigh: boolean, daily: boolean) =>
+  newHigh && !daily ? 'Amazing!' : daily ? 'Daily Done!' : score >= 2000 ? 'Great run!' : score >= 1000 ? 'Nice run!' : 'Good game!';
+
+const PERCENTILES: [number, string][] = [
+  [5000, '🔥 Top 5% of players!'], [2000, '⭐ Top 25% of players!'], [1000, '👍 Top 50% of players!'], [500, 'Top 75% of players'],
+];
+const percentileText = (score: number) => PERCENTILES.find(([min]) => score >= min)?.[1] ?? 'Keep practicing!';
+
 const Index = () => {
   const {
     gameState,
@@ -67,9 +80,6 @@ const Index = () => {
     rerollAvailable,
     rerollsRemaining,
     rerollsMax,
-    boardFillRatio,
-    bombChance,
-    comebackMode,
   } = useBlockBlastEngine();
 
   const { highScores, topScore, saveScore, clearScores } = useHighScores();
@@ -219,26 +229,14 @@ const Index = () => {
     try {
       storePlayerName(playerName);
       
-      if (isDailyChallenge) {
-        // Submit to daily challenge leaderboard
-        const result = await submitDailyScore(playerName, gameState.score);
-        if (result.success) {
-          setSubmittedPlayerName(playerName);
-          setGlobalRank(result.rank || null);
-          setShowPlayerNameModal(false);
-          // Update player's daily best
-          if (result.isNewBest) {
-            setPlayerDailyBest(gameState.score);
-          }
-        }
-      } else {
-        // Submit to global leaderboard
-        const result = await submitScore(playerName, gameState.score);
-        if (result.success) {
-          setSubmittedPlayerName(playerName);
-          setGlobalRank(result.rank || null);
-          setShowPlayerNameModal(false);
-        }
+      const result = isDailyChallenge
+        ? await submitDailyScore(playerName, gameState.score)
+        : await submitScore(playerName, gameState.score);
+      if (result.success) {
+        setSubmittedPlayerName(playerName);
+        setGlobalRank(result.rank || null);
+        setShowPlayerNameModal(false);
+        if (isDailyChallenge && 'isNewBest' in result && result.isNewBest) setPlayerDailyBest(gameState.score);
       }
     } catch (err) {
       console.error('Failed to submit score:', err);
@@ -248,12 +246,8 @@ const Index = () => {
   }, [gameState.score, isDailyChallenge, submitScore, submitDailyScore, storePlayerName]);
 
   const handleCellHover = useCallback((pos: Position) => {
-    if (gameState.selectedPiece && canPlacePiece(gameState.selectedPiece, pos)) {
-      setDropPreview(pos);
-    } else if (gameState.selectedPiece) {
-      setDropPreview(pos);
-    }
-  }, [gameState.selectedPiece, canPlacePiece, setDropPreview]);
+    if (gameState.selectedPiece) setDropPreview(pos);
+  }, [gameState.selectedPiece, setDropPreview]);
 
   const handleCellClick = useCallback((pos: Position) => {
     if (gameState.selectedPiece && canPlacePiece(gameState.selectedPiece, pos)) {
@@ -412,48 +406,26 @@ const Index = () => {
           {/* Desktop: Full icon bar */}
           {!isMobile && (
             <>
-              {/* Sound Settings button */}
+              {/* Order matters: streak badge and reaction toggle sit between Daily and Achievements. */}
               <PixarChip onClick={() => setShowSoundSettings(true)} title="Sound Settings">
                 <Volume2 className="w-5 h-5 text-white" />
               </PixarChip>
-              
-              {/* Daily Challenge button */}
               <PixarChip onClick={() => setShowDailyChallenge(true)} title="Daily Challenge">
                 <Calendar className="w-5 h-5 text-pixar-yellow" />
               </PixarChip>
-              
-              {/* Streak badge */}
-              {currentStreak > 0 && (
-                <StreakBadge streak={currentStreak} isAtRisk={isStreakAtRisk} size="md" />
-              )}
-              
-              {/* Reaction feed toggle (tablet) */}
+              {currentStreak > 0 && <StreakBadge streak={currentStreak} isAtRisk={isStreakAtRisk} size="md" />}
               {hasStarted && (
-                <PixarChip
-                  onClick={() => setShowReactionFeed(!showReactionFeed)}
-                  className="lg:hidden"
-                  active={showReactionFeed}
-                  title="View Reactions"
-                >
+                <PixarChip onClick={() => setShowReactionFeed(!showReactionFeed)} className="lg:hidden" active={showReactionFeed} title="View Reactions">
                   <Zap className={`w-5 h-5 ${showReactionFeed ? 'text-pixar-yellow' : 'text-white'}`} />
                 </PixarChip>
               )}
-              
-              {/* Achievements button */}
               <PixarChip onClick={() => setShowAchievements(true)} title="Achievements">
                 <Award className="w-5 h-5 text-pixar-yellow" />
               </PixarChip>
-              
-              {/* Leaderboard button */}
               <PixarChip onClick={() => setShowLeaderboard(true)} title="View High Scores">
                 <Trophy className="w-5 h-5" fill="hsl(var(--pixar-yellow))" stroke="hsl(var(--pixar-yellow-deep))" />
               </PixarChip>
-
-              {/* Help button */}
-              <PixarChip
-                onClick={() => setTutorialOpen(true)}
-                title="How to Play"
-              >
+              <PixarChip onClick={() => setTutorialOpen(true)} title="How to Play">
                 <HelpCircle className="w-5 h-5 text-white" />
               </PixarChip>
             </>
@@ -788,15 +760,7 @@ const Index = () => {
                         
                         {/* Alley cat reaction */}
                         <p className="text-3xl font-display text-white mb-2 tracking-wide">
-                          {isNewHighScore && !isDailyChallenge
-                            ? 'Amazing!'
-                            : isDailyChallenge
-                              ? 'Daily Done!'
-                              : gameState.score >= 2000
-                                ? 'Great run!'
-                                : gameState.score >= 1000
-                                  ? 'Nice run!'
-                                  : 'Good game!'}
+                          {resultHeadline(gameState.score, isNewHighScore, isDailyChallenge)}
                         </p>
                         <p className={`text-5xl font-display bg-clip-text text-transparent mb-2 ${
                           isNewHighScore && !isDailyChallenge
@@ -809,9 +773,7 @@ const Index = () => {
                         {/* Global rank display */}
                         {globalRank && submittedPlayerName && (
                           <motion.div
-                            initial={{ opacity: 0, y: 5 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.2 }}
+                            {...fadeUp(0.2)}
                             className="mb-2"
                           >
                             <PixarBadge tone="blue" icon={<Trophy className="w-4 h-4" />}>
@@ -823,28 +785,16 @@ const Index = () => {
                         {/* Social proof - percentile ranking (only for regular mode) */}
                         {!isDailyChallenge && (
                           <motion.p
-                            initial={{ opacity: 0, y: 5 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.3 }}
+                            {...fadeUp(0.3)}
                             className="text-sm text-white/70 font-sans mb-4"
                           >
-                            {gameState.score >= 5000 
-                              ? "🔥 Top 5% of players!" 
-                              : gameState.score >= 2000 
-                                ? "⭐ Top 25% of players!"
-                                : gameState.score >= 1000 
-                                  ? "👍 Top 50% of players!"
-                                  : gameState.score >= 500 
-                                    ? "Top 75% of players"
-                                    : "Keep practicing!"}
+                            {percentileText(gameState.score)}
                           </motion.p>
                         )}
                         
                         {/* Share buttons */}
                         <motion.div
-                          initial={{ opacity: 0, y: 5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.4 }}
+                          {...fadeUp(0.4)}
                           className="mb-4"
                         >
                           <ShareButtons 
